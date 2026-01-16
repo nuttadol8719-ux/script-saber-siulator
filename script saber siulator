@@ -1,0 +1,197 @@
+-- Kavo UI
+local Library = loadstring(game:HttpGet(
+	"https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"
+))()
+
+local Window = Library.CreateLib("All In One Script", "DarkTheme")
+local Tab = Window:NewTab("Main")
+
+local AutoSection  = Tab:NewSection("Auto Swing")
+local ScaleSection = Tab:NewSection("Character Scale")
+local WalkSection  = Tab:NewSection("Walk Speed")
+
+-- Services
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+
+-------------------------------------------------
+-- 🗡️ AUTO SWING
+-------------------------------------------------
+local SwingSaber = ReplicatedStorage
+	:WaitForChild("Events")
+	:WaitForChild("SwingSaber")
+
+local autoSwing = false
+local swingSpeed = 0.2
+
+AutoSection:NewToggle("Auto Swing", "ตีอัตโนมัติ", function(state)
+	autoSwing = state
+	if autoSwing then
+		task.spawn(function()
+			while autoSwing do
+				SwingSaber:FireServer()
+				task.wait(swingSpeed)
+			end
+		end)
+	end
+end)
+
+AutoSection:NewSlider(
+	"Swing Speed",
+	"ยิ่งมากยิ่งเร็ว",
+	0,
+	20,
+	function(value)
+		swingSpeed = 1 / value
+	end
+)
+
+-------------------------------------------------
+-- 🧍 CHARACTER SCALE (ไม่ติดพื้น)
+-------------------------------------------------
+local scaleEnabled = false
+local scaleValue = 1
+local originalSizes = {}
+local originalHipHeight
+
+local function cacheScale(char)
+	local humanoid = char:WaitForChild("Humanoid")
+	originalHipHeight = humanoid.HipHeight
+	originalSizes = {}
+
+	for _, part in pairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			originalSizes[part] = part.Size
+		end
+	end
+end
+
+local function applyScale()
+	local char = player.Character
+	if not char then return end
+
+	local humanoid = char:FindFirstChild("Humanoid")
+	if humanoid then
+		humanoid.HipHeight = originalHipHeight * scaleValue
+	end
+
+	for part, size in pairs(originalSizes) do
+		if part and part.Parent then
+			part.Size = size * scaleValue
+		end
+	end
+end
+
+local function resetScale()
+	local char = player.Character
+	if not char then return end
+
+	local humanoid = char:FindFirstChild("Humanoid")
+	if humanoid then
+		humanoid.HipHeight = originalHipHeight
+	end
+
+	for part, size in pairs(originalSizes) do
+		if part and part.Parent then
+			part.Size = size
+		end
+	end
+end
+
+local function onCharacterAdded(char)
+	task.wait(0.5)
+	cacheScale(char)
+	if scaleEnabled then
+		applyScale()
+	end
+end
+
+if player.Character then
+	onCharacterAdded(player.Character)
+end
+player.CharacterAdded:Connect(onCharacterAdded)
+
+ScaleSection:NewToggle("Enable Scale", "ขยายตัวละคร", function(state)
+	scaleEnabled = state
+	if scaleEnabled then
+		applyScale()
+	else
+		resetScale()
+	end
+end)
+
+ScaleSection:NewSlider(
+	"Scale Size",
+	"1 = ปกติ | 2 = ใหญ่",
+	1,
+	50,
+	function(value)
+		scaleValue = value / 10
+		if scaleEnabled then
+			applyScale()
+		end
+	end
+)
+
+-------------------------------------------------
+-- 🚶 WALKSPEED (ปิดแล้วกลับค่าเดิมจริง)
+-------------------------------------------------
+local walkEnabled = false
+local walkSpeedValue = 16
+local savedWalkSpeed = nil
+
+local function getHumanoid()
+	local char = player.Character
+	if not char then return nil end
+	return char:FindFirstChild("Humanoid")
+end
+
+local function applyWalkSpeed()
+	local humanoid = getHumanoid()
+	if not humanoid then return end
+
+	if walkEnabled then
+		if not savedWalkSpeed then
+			savedWalkSpeed = humanoid.WalkSpeed
+		end
+		humanoid.WalkSpeed = walkSpeedValue
+	else
+		if savedWalkSpeed then
+			humanoid.WalkSpeed = savedWalkSpeed
+			savedWalkSpeed = nil
+		end
+	end
+end
+
+player.CharacterAdded:Connect(function(char)
+	local humanoid = char:WaitForChild("Humanoid")
+	savedWalkSpeed = nil
+	task.wait(0.2)
+
+	if walkEnabled then
+		savedWalkSpeed = humanoid.WalkSpeed
+		humanoid.WalkSpeed = walkSpeedValue
+	end
+end)
+
+WalkSection:NewToggle("Enable WalkSpeed", "เปิด / ปิด เดินไว", function(state)
+	walkEnabled = state
+	applyWalkSpeed()
+end)
+
+WalkSection:NewSlider(
+	"Walk Speed",
+	"ปรับความเร็วการเดิน",
+	16,
+	200,
+	function(value)
+		walkSpeedValue = value
+		if walkEnabled then
+			local humanoid = getHumanoid()
+			if humanoid then
+				humanoid.WalkSpeed = walkSpeedValue
+			end
+		end
+	end
+)
